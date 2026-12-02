@@ -41,7 +41,9 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
-          cache-dependency-path: pom.xml
+          cache-dependency-path: |
+            pom.xml
+            .mvn/wrapper/maven-wrapper.properties
       - name: Build, test and check formatting (Unix)
         if: runner.os != 'Windows'
         shell: bash
@@ -49,7 +51,7 @@ jobs:
           MAVEN_CACHE_HIT: ${{ steps.java.outputs.cache-hit }}
         run: |
           options=()
-          if [[ "$MAVEN_CACHE_HIT" == 'true' ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' && "$MAVEN_CACHE_HIT" == 'true' ]]; then
             echo 'Maven dependency cache hit; building offline.'
             options+=(--offline)
           fi
@@ -61,7 +63,7 @@ jobs:
           MAVEN_CACHE_HIT: ${{ steps.java.outputs.cache-hit }}
         run: |
           $options = @()
-          if ($env:MAVEN_CACHE_HIT -eq 'true') {
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:MAVEN_CACHE_HIT -eq 'true') {
             Write-Output 'Maven dependency cache hit; building offline.'
             $options += '--offline'
           }
@@ -98,7 +100,7 @@ jobs:
 
   deploy:
     name: Publish GitHub Release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/tags/v')
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -123,6 +125,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          tag_commit=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
+            "$GITHUB_REF" "$GITHUB_REF^{}" |
+            awk 'NR == 1 {first = $1} /\^\{\}$/ {peeled = $1} END {print (peeled ? peeled : first)}')
+          if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+            echo '::error::The release tag no longer points to the tested commit.'
+            exit 1
+          fi
           gh release create --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
             --title "URL Shortener $GITHUB_REF_NAME" -- "$GITHUB_REF_NAME" \
             url-shortener.zip url-shortener.zip.sha256
