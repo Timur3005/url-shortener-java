@@ -1,6 +1,6 @@
 # Сервис сокращения ссылок на Java
 
-[![Java CI](https://github.com/Timur3005/url-shortener-java/actions/workflows/ci.yml/badge.svg)](https://github.com/Timur3005/url-shortener-java/actions/workflows/ci.yml)
+[![Java CI/CD](https://github.com/Timur3005/url-shortener-java/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/Timur3005/url-shortener-java/actions/workflows/ci-cd.yml)
 
 Консольное приложение: сокращает HTTP(S) URL, ограничивает число переходов,
 автоматически удаляет ссылки по TTL и сохраняет данные между запусками.
@@ -9,6 +9,14 @@
 ## Установка и запуск
 
 Нужен **JDK 17 или новее**, включая модуль `java.desktop` для открытия браузера.
+
+Чтобы запустить приложение без сборки, скачайте `url-shortener.zip` из
+[GitHub Releases](https://github.com/Timur3005/url-shortener-java/releases), распакуйте
+его и выполните `java -jar url-shortener.jar` из распакованного каталога. Файл
+`url-shortener.zip.sha256` позволяет проверить целостность архива.
+
+### Сборка из исходников
+
 Отдельно устанавливать Maven и библиотеки не требуется: Maven Wrapper скачает
 закреплённый Maven 3.9.9, зависимости тестирования и форматирования — из Maven Central.
 Первой сборке нужен интернет. На macOS/Linux нужны `curl` или `wget`, `unzip`
@@ -152,7 +160,19 @@ default-limit не больше max-limit, max-limit не больше 1 000 000
 валидацию конфигурации/URL, обработку ошибок CLI и открытия браузера.
 TTL проверяется управляемыми часами без ожидания часа или суток.
 
-GitHub Actions запускает `clean verify` на Linux/Java 17, Windows/Java 17
-и Linux/Java 21, затем запускает готовый JAR со справкой. Каждый запуск сохраняет
-JAR и отчёты тестов как артефакты. Проверка форматирования Spotless входит в `verify`;
-правила редактора заданы в `.editorconfig`. Workflow: [.github/workflows/ci.yml](.github/workflows/ci.yml).
+## CI/CD
+
+Workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) запускается
+при каждом пуше в ветку, на pull request, на пуш тега `v*` и вручную из Actions.
+`verify` выполняет `clean verify` (JUnit и Spotless) и запускает собранный JAR
+на Linux/Java 17, Windows/Java 17 и Linux/Java 21.
+`setup-java` восстанавливает кэш Maven по `pom.xml`; при точном попадании
+Maven выполняет сборку с `--offline`. Без кэша Maven скачивает зависимости.
+
+Из раздела **Artifacts** успешного запуска можно скачать проверенный JAR
+с настройками. Отчёты Surefire и лог запуска сохраняются отдельно, если созданы.
+
+При пуше тега версии, например `v1.0.0`, и успешной проверке на всей матрице
+`deploy` забирает артефакт Linux/Java 17 из того же запуска и публикует ZIP
+с контрольной суммой в GitHub Releases. Пуши в ветки, PR и ручные запуски
+релиз не публикуют.

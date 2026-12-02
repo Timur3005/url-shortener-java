@@ -1,0 +1,128 @@
+name: Java CI/CD
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} / Java ${{ matrix.java }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            java: '17'
+          - os: windows-latest
+            java: '17'
+          - os: ubuntu-latest
+            java: '21'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Java and cache Maven dependencies
+        id: java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+          cache-dependency-path: pom.xml
+      - name: Build, test and check formatting (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          MAVEN_CACHE_HIT: ${{ steps.java.outputs.cache-hit }}
+        run: |
+          options=()
+          if [[ "$MAVEN_CACHE_HIT" == 'true' ]]; then
+            echo 'Maven dependency cache hit; building offline.'
+            options+=(--offline)
+          fi
+          ./mvnw --batch-mode --no-transfer-progress "${options[@]}" clean verify
+      - name: Build, test and check formatting (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MAVEN_CACHE_HIT: ${{ steps.java.outputs.cache-hit }}
+        run: |
+          $options = @()
+          if ($env:MAVEN_CACHE_HIT -eq 'true') {
+            Write-Output 'Maven dependency cache hit; building offline.'
+            $options += '--offline'
+          }
+          .\mvnw.cmd --batch-mode --no-transfer-progress @options clean verify
+      - name: Stage and smoke-test the application
+        shell: bash
+        run: |
+          mkdir -p dist/config
+          cp target/url-shortener.jar README.md dist/
+          cp config/application.properties dist/config/
+          (cd dist && printf 'help\nexit\n' | java -Djava.awt.headless=true -jar url-shortener.jar) > target/smoke.log
+          cat target/smoke.log
+          grep -Fq 'create <url>' target/smoke.log
+      - name: Upload the tested application
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: url-shortener-${{ matrix.os }}-java-${{ matrix.java }}
+          path: |
+            dist/url-shortener.jar
+            dist/config/application.properties
+            dist/README.md
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-${{ matrix.os }}-java-${{ matrix.java }}
+          path: |
+            target/surefire-reports/
+            target/smoke.log
+          if-no-files-found: ignore
+          retention-days: 30
+
+  deploy:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the verified Linux / Java 17 artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: url-shortener-ubuntu-latest-java-17
+          path: release
+      - name: Package the application and checksum
+        working-directory: release
+        run: |
+          test -s url-shortener.jar
+          test -s config/application.properties
+          test -s README.md
+          zip -q url-shortener.zip url-shortener.jar config/application.properties README.md
+          sha256sum url-shortener.zip > url-shortener.zip.sha256
+      - name: Publish the release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "URL Shortener $GITHUB_REF_NAME" -- "$GITHUB_REF_NAME" \
+            url-shortener.zip url-shortener.zip.sha256
