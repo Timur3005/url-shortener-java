@@ -1,6 +1,7 @@
 # Сервис сокращения ссылок на Java
 
 [![Java CI/CD](https://github.com/Timur3005/url-shortener-java/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/Timur3005/url-shortener-java/actions/workflows/ci-cd.yml)
+[![Docker / GHCR](https://github.com/Timur3005/url-shortener-java/actions/workflows/docker.yml/badge.svg)](https://github.com/Timur3005/url-shortener-java/actions/workflows/docker.yml)
 
 Консольное приложение: сокращает HTTP(S) URL, ограничивает число переходов,
 автоматически удаляет ссылки по TTL и сохраняет данные между запусками.
@@ -36,6 +37,42 @@ java -jar target/url-shortener.jar
 ```bash
 java -jar target/url-shortener.jar config/application.properties
 ```
+
+## Запуск в Docker
+
+Образ собирается для `linux/amd64` и `linux/arm64` и публикуется в
+[GitHub Container Registry](https://github.com/users/Timur3005/packages/container/package/url-shortener-java).
+Точный тег `sha-<полный SHA коммита>` есть в сводке успешного запуска
+[Docker / GHCR](https://github.com/Timur3005/url-shortener-java/actions/workflows/docker.yml).
+Например, из актуальной локальной копии `main`:
+
+```bash
+image="ghcr.io/timur3005/url-shortener-java:sha-$(git rev-parse HEAD)"
+docker pull "$image"
+docker run --rm -it "$image"
+```
+
+Для проверки введите `create https://example.com 2`, `list`, `exit`. Не требуется
+открывать порт: это консольное приложение. Команда `open` в контейнере не откроет
+браузер, так как графической среды нет. Чтобы сохранять ссылки после удаления
+контейнера, укажите именованный том:
+
+```bash
+docker run --rm -it --mount type=volume,source=url-shortener-data,target=/app/data "$image"
+```
+
+Локальная сборка (тесты выполняются в build-stage):
+
+```bash
+docker build --tag url-shortener:local .
+printf 'create https://example.com 2\nlist\nexit\n' | docker run --rm -i url-shortener:local
+```
+
+Отдельный workflow [`.github/workflows/docker.yml`](.github/workflows/docker.yml)
+автоматически запускается при пуше в `main`. Buildx собирает многоэтапный
+[Dockerfile](Dockerfile), ставит тег по SHA и отправляет обе архитектуры в GHCR
+одним шагом. Следующий шаг скачивает образ по digest и проверяет команды CLI.
+Workflow первого задания по-прежнему собирает и выпускает JAR отдельно.
 
 ## Команды
 
