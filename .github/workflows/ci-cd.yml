@@ -2,8 +2,6 @@ name: Java CI/CD
 
 on:
   push:
-    branches: ['**']
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -122,12 +120,15 @@ jobs:
           sha256sum url-shortener.zip > url-shortener.zip.sha256
       - name: Publish the release
         working-directory: release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag_commit=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
-            "$GITHUB_REF" "$GITHUB_REF^{}" |
-            awk 'NR == 1 {first = $1} /\^\{\}$/ {peeled = $1} END {print (peeled ? peeled : first)}')
+          tag_commit=$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
+            "$GITHUB_REF" "$GITHUB_REF^{}" | awk -v ref="$GITHUB_REF" '
+              $2 == ref {direct = $1}
+              $2 == ref "^{}" {peeled = $1}
+              END {if (!direct) exit 1; print (peeled ? peeled : direct)}')
           if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
             echo '::error::The release tag no longer points to the tested commit.'
             exit 1

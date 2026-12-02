@@ -163,7 +163,7 @@ TTL проверяется управляемыми часами без ожид
 ## CI/CD
 
 Workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) запускается
-при каждом пуше в ветку, на pull request, на пуш тега `v*` и вручную из Actions.
+при пуше в любую ветку или тега, на pull request и вручную из Actions.
 `verify` выполняет `clean verify` (JUnit и Spotless) и запускает собранный JAR
 на Linux/Java 17, Windows/Java 17 и Linux/Java 21.
 `setup-java` восстанавливает кэш Maven по `pom.xml` и настройкам Maven Wrapper.
@@ -176,5 +176,5 @@ Workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) запус
 При пуше тега версии, например `v1.0.0`, и успешной проверке на всей матрице
 `deploy` забирает артефакт Linux/Java 17 из того же запуска и публикует ZIP
 с контрольной суммой в GitHub Releases. Пуши в ветки, PR и ручные запуски
-релиз не публикуют. Не перемещайте теги опубликованных версий: для новой
-сборки создайте новый тег.
+релиз не публикуют. Не перемещайте и не удаляйте тег версии с момента его пуша:
+для новой сборки создайте новый тег.
